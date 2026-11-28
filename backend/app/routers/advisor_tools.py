@@ -79,6 +79,8 @@ def _income_estimate(db: Session, user) -> Decimal:
     first = db.scalar(select(func.min(Transaction.ts)).where(*mine))
     if first is None:
         return Decimal("0.00")
+    if first.tzinfo is None:  # SQLite returns naive datetimes; Postgres returns aware ones
+        first = first.replace(tzinfo=timezone.utc)
     span_days = max(min((now - first).days, 90), 30)
     return _q(Decimal(total) / Decimal(span_days) * Decimal(30))
 
