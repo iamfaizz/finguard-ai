@@ -8,11 +8,11 @@ PyJWT==2.15.1
 PyYAML==6.0.3
 chromadb==1.5.9
 sentence-transformers==6.3.0
-langchain-core==1.6.3
+langchain-core==1.8.5
 langchain-text-splitters==1.2.0
 langchain-ollama==1.2.0
-# Gemini (free tier via Google AI Studio). Resolved with langchain-core 1.6.3; not yet run with a real key.
-langchain-google-genai>=4.4,<5
+# Gemini (free tier via Google AI Studio). Smoke test passed with these exact versions (Nov 2026).
+langchain-google-genai==4.5.3
 # Claude is NOT used. To enable it later: add langchain-anthropic, set
 # LLM_PROVIDER=claude and ANTHROPIC_API_KEY.
 # langchain-anthropic>=1.0,<2.0
