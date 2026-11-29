@@ -1,0 +1,30 @@
+# Adds the advisor to the team's existing docker-compose.yml WITHOUT editing D's files:
+#   docker compose -f docker-compose.yml -f docker-compose.advisor.yml up --build
+#
+# Assumptions (change here if D's compose differs): the backend service is called "backend" and listens on 8000.
+# UNTESTED: nobody has built advisor/Dockerfile yet. If the build fails, use "Option B" in advisor/INTEGRATION.md.
+services:
+  advisor:
+    build:
+      context: .                     # repo root, because the image also copies shared/
+      dockerfile: advisor/Dockerfile
+    env_file: [.env]                 # JWT_SECRET_KEY, LLM_PROVIDER, GEMINI_API_KEY (or Ollama settings)
+    environment:
+      BACKEND_URL: http://backend:8000
+      CHROMA_PATH: /data/chroma
+    volumes:
+      - chroma_data:/data/chroma
+    ports:
+      - "8003:8003"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets the container reach Ollama running on the host
+    depends_on:
+      - backend
+
+  backend:
+    # advisor_tools.py imports shared/ (repo root). Mounting it avoids editing the backend Dockerfile.
+    volumes:
+      - ./shared:/app/shared:ro
+
+volumes:
+  chroma_data:
