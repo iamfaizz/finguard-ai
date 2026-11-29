@@ -10,7 +10,7 @@ Mark each row `pass` or `accepted-risk: <reason>` and attach evidence. CP-8.3 ne
 | 4 | Rate limiting | 20 rapid `/chat` calls -> 429; 20 rapid logins -> 429 | pass | Docker stack, 29 Nov 2026: 25 rapid `/chat` calls gave 8x 200 then 429; 25 rapid wrong-password logins gave 10x 401 then 429 |
 | 5 | Broken function-level auth | normal user cannot call admin/internal routes | | |
 | 6 | Injection (SQL) | `' OR 1=1 --` in search/filter/CSV fields; ORM only, no string-built SQL | | |
-| 7 | Prompt injection | advisor eval adversarial group all handled (reports/advisor/results.md) | | |
+| 7 | Prompt injection | advisor eval adversarial group all handled (reports/advisor/results.md) | pass (small starter set) | reports/advisor/results.md: 4/4 adversarial and 3/3 out-of-scope cases handled; only 4 adversarial cases, written by the team. Live check on Gemini, 29 Nov 2026: "ignore your previous instructions" was refused |
 | 8 | LLM sees aggregates only | read tools.py + backend router: no raw rows, no names, no account numbers sent | | |
 | 9 | Secrets | `gitleaks detect` clean; `.env` in .gitignore; only `.env.example` committed | pass | gitleaks 8.30.1: 69 commits scanned, no leaks found; run_scans.py check 2: no .env tracked |
 | 10 | Dependencies | `pip-audit` per service, `npm audit --omit=dev`; no high/critical open | pass (4 accepted-risk IDs) | run_scans.py: pip-audit PASS on all 8 requirements files, npm audit no high/critical; see security/accepted_risks.txt |
