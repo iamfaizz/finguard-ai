@@ -93,7 +93,7 @@ async def retry_pending():
                         t.model_version = result['model_version']
                         t.status = 'flagged' if risk in ('MEDIUM','HIGH') else 'cleared'
                     except (RuntimeError,KeyError,ValueError,TypeError,ArithmeticError) as exc:
-                        t.reason = f"Pending review: {type(exc).__name__}"
+                        t.reason = "Pending review: Processing failed"
                     db.commit()
         except Exception:
             import logging
