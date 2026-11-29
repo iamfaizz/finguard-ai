@@ -17,14 +17,32 @@ from app.retriever import Retriever
 from app.tools import BackendTools
 from shared.contracts.advisor import ChatRequest, ChatResponse, Source
 
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")  # make sure advisor logs are visible
 log = logging.getLogger("advisor")
 retriever = Retriever()
 rate_limiter = RateLimiter(settings.rate_limit_per_min)
 advisor = Advisor(retriever=retriever, llm_factory=get_llm, tools_factory=lambda token: BackendTools(token))
 
 
+def llm_configured() -> bool:
+    """Cheap check (no API call): Ollama needs no key; Gemini/Claude need their API key."""
+    if settings.llm_provider == "gemini":
+        return bool(settings.gemini_api_key)
+    if settings.llm_provider == "claude":
+        return bool(settings.anthropic_api_key)
+    return True
+
+
+def llm_key_env() -> str:
+    """Name of the env var the selected provider needs (for clear error messages)."""
+    return "GEMINI_API_KEY" if settings.llm_provider == "gemini" else "ANTHROPIC_API_KEY"
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if not llm_configured():
+        log.error("LLM_PROVIDER=%s but %s is empty: /chat will return 503 until it is set. "
+                  "Set the key, or set LLM_PROVIDER=ollama.", settings.llm_provider, llm_key_env())
     try:
         await asyncio.to_thread(retriever.warm)
     except Exception:  # noqa: BLE001 - service must still start; /chat will report errors
@@ -43,7 +61,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "provider": settings.llm_provider}
+    return {"status": "ok", "provider": settings.llm_provider, "llm_configured": llm_configured()}
 
 
 def _sse(event: dict) -> str:
@@ -57,11 +75,17 @@ async def _event_stream(req: ChatRequest, user: AuthedUser) -> AsyncIterator[str
             yield _sse(ev)
     except Exception:  # noqa: BLE001 - never leak internals to the client
         log.exception("chat failed")
-        yield _sse({"type": "error", "message": "The advisor is temporarily unavailable. Please try again."})
+        msg = ("The advisor is not configured on the server yet." if not llm_configured()
+               else "The advisor is temporarily unavailable. Please try again.")
+        yield _sse({"type": "error", "message": msg})
 
 
 @app.post("/chat")
 async def chat(req: ChatRequest, user: AuthedUser = Depends(get_current_user)):
+    # Check BEFORE the streaming branch: a misconfigured server must answer 503 in both modes,
+    # not a 200 event-stream that only carries an error event.
+    if not llm_configured():
+        raise HTTPException(status_code=503, detail="Advisor LLM is not configured")
     if not rate_limiter.check(user.user_id):
         raise HTTPException(status_code=429, detail="Too many requests", headers={"Retry-After": "30"})
     if req.stream:
@@ -84,6 +108,7 @@ async def chat(req: ChatRequest, user: AuthedUser = Depends(get_current_user)):
                 used, refused = ev["used_tools"], ev["refused"]
     except Exception:  # noqa: BLE001
         log.exception("chat failed")
-        raise HTTPException(status_code=503, detail="Advisor temporarily unavailable") from None
+        detail = "Advisor LLM is not configured" if not llm_configured() else "Advisor temporarily unavailable"
+        raise HTTPException(status_code=503, detail=detail) from None
     return ChatResponse(answer="".join(answer), sources=[Source(**s) for s in sources],
                         used_tools=used, refused=refused)
