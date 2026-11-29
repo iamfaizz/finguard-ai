@@ -19,4 +19,11 @@ Mark each row `pass` or `accepted-risk: <reason>` and attach evidence. CP-8.3 ne
 | 13 | File upload | >5 MB rejected, wrong type rejected, CSV formula cells (`=cmd|...`) not executed | | |
 | 14 | Logging | logs contain no JWTs, no API keys, no full chat text | | |
 
-Run the automated parts with `bash security/run_scans.sh`.
+Run the automated parts with `python security/run_scans.py` (works on Windows). Accepted vulnerabilities are listed in `security/accepted_risks.txt`.
+
+
+## Accepted risks
+
+| Item | Why it is accepted | Mitigation | Review |
+|------|--------------------|------------|--------|
+| chromadb 1.5.9: pip-audit reports 5 findings (code injection through the Chroma HTTP server API, and cross-tenant access in the Chroma server) | The advisories concern the Chroma **server** API. The advisor uses only the embedded `chromadb.PersistentClient` on a local path: no Chroma server is started, no port is exposed, no remote Chroma endpoint is configured. 1.5.9 is the newest release and no patched version is known yet. | Never run `chroma run` or publish a Chroma port; keep `/data/chroma` on a private volume; embedding model is baked into the image and loaded without `trust_remote_code`; EMBED_MODEL must stay `all-MiniLM-L6-v2`. | Re-run `python security/run_scans.py` every time chromadb releases a new version; upgrade as soon as a fix exists. |
