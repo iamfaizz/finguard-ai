@@ -1,0 +1,14 @@
+# Vulnerabilities we knowingly accept. One id per line: "ID   # reason". An entry without a reason is not allowed.
+# Source: pip-audit on advisor/requirements.txt (chromadb 1.5.9, Nov 2026). No patched chromadb release exists yet.
+#
+# Why they do not apply to us: they concern the Chroma HTTP SERVER (its REST endpoints and authorization layer).
+# The advisor uses only the embedded chromadb.PersistentClient on a local path: no Chroma server is started,
+# no port is exposed, no remote Chroma endpoint is configured, and the embedding model is loaded without trust_remote_code.
+# This only stays true while we NEVER run `chroma run` or publish a Chroma port in docker-compose.
+#
+PYSEC-2026-311     # CVE-2026-45829: code injection through the server collections endpoint (checked)
+PYSEC-2026-3814    # CVE-2026-45833: code injection through the server update-collection endpoint (checked)
+PYSEC-2026-3813    # chromadb advisory of the same batch (server API / authorization layer). VERIFY at https://osv.dev/vulnerability/PYSEC-2026-3813
+PYSEC-2026-3815    # chromadb advisory of the same batch (server API / authorization layer). VERIFY at https://osv.dev/vulnerability/PYSEC-2026-3815
+#
+# Review again whenever a patched chromadb release appears: upgrade, re-run ingest and tests, then delete these lines.
