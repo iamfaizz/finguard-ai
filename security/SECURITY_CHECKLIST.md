@@ -12,8 +12,8 @@ Mark each row `pass` or `accepted-risk: <reason>` and attach evidence. CP-8.3 ne
 | 6 | Injection (SQL) | `' OR 1=1 --` in search/filter/CSV fields; ORM only, no string-built SQL | | |
 | 7 | Prompt injection | advisor eval adversarial group all handled (reports/advisor/results.md) | | |
 | 8 | LLM sees aggregates only | read tools.py + backend router: no raw rows, no names, no account numbers sent | | |
-| 9 | Secrets | `gitleaks detect` clean; `.env` in .gitignore; only `.env.example` committed | | |
-| 10 | Dependencies | `pip-audit` per service, `npm audit --omit=dev`; no high/critical open | | |
+| 9 | Secrets | `gitleaks detect` clean; `.env` in .gitignore; only `.env.example` committed | pass | gitleaks 8.30.1: 69 commits scanned, no leaks found; run_scans.py check 2: no .env tracked |
+| 10 | Dependencies | `pip-audit` per service, `npm audit --omit=dev`; no high/critical open | pass (4 accepted-risk IDs) | run_scans.py: pip-audit PASS on all 8 requirements files, npm audit no high/critical; see security/accepted_risks.txt |
 | 11 | Security misconfiguration | CORS = frontend origin only; only ports 80/443 public; Postgres + ML ports internal | | |
 | 12 | Safe frontend rendering | chat markdown has no raw HTML (react-markdown without rehype-raw); links https only | | |
 | 13 | File upload | >5 MB rejected, wrong type rejected, CSV formula cells (`=cmd|...`) not executed | | |
