@@ -11,7 +11,7 @@ export type Source = {
 };
 export type HistoryItem = { role: "user" | "assistant"; content: string };
 
-const BASE: string = import.meta.env.VITE_ADVISOR_URL ?? "http://localhost:8003";
+const BASE: string = import.meta.env.VITE_ADVISOR_URL ?? "/advisor";
 
 type Params = {
   getToken: (forceRefresh?: boolean) => Promise<string>;
