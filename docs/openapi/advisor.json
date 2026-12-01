@@ -29,18 +29,6 @@
         "summary": "Ask the advisor",
         "description": "Requires a Bearer access token. Send `{message, history?, stream?}`. `history` is optional (max 6 turns); `stream` defaults to true. With stream=true the reply is a server-sent event stream: zero or more `token` events, then `sources`, then `done`; a failure mid-stream sends one `error` event instead.",
         "operationId": "chat_chat_post",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "default": "",
-              "title": "Authorization"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
