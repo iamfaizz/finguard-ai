@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 mkdir -p backups
 FILE="backups/finguard_$(date +%Y%m%d_%H%M%S).sql.gz"
-docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" | gzip > "$FILE"
+docker compose exec -T db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" | gzip > "$FILE"
 [ -s "$FILE" ] || { echo "backup is empty, failing"; rm -f "$FILE"; exit 1; }
 find backups -name 'finguard_*.sql.gz' -mtime +7 -delete
 echo "$(date -Is) backup ok: $FILE"
