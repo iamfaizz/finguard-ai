@@ -2,12 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FinGuard Advisor",
+    "description": "Educational finance advisor. Answers from a small knowledge base plus the signed-in user's own VERIFIED numbers (fetched from the backend with the user's own token). Not licensed financial advice.\n\nAuthentication: `POST /chat` needs `Authorization: Bearer <access token>` issued by the backend. Refresh tokens are rejected.\n\nStreaming (`stream=true`, the default) returns `text/event-stream`; see the `x-sse-events` extension of `POST /chat`.",
     "version": "1.0"
   },
   "paths": {
     "/health": {
       "get": {
-        "summary": "Health",
+        "summary": "Liveness and LLM configuration",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -15,9 +16,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Health Health Get"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             }
@@ -27,7 +26,8 @@
     },
     "/chat": {
       "post": {
-        "summary": "Chat",
+        "summary": "Ask the advisor",
+        "description": "Requires a Bearer access token. Send `{message, history?, stream?}`. `history` is optional (max 6 turns); `stream` defaults to true. With stream=true the reply is a server-sent event stream: zero or more `token` events, then `sources`, then `done`; a failure mid-stream sends one `error` event instead.",
         "operationId": "chat_chat_post",
         "parameters": [
           {
@@ -53,22 +53,72 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "stream=false: a JSON ChatResponse. stream=true: a text/event-stream (events: token, sources, done, or error).",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "event: token\ndata: {\"text\": \"A SIP is \"}\n\nevent: token\ndata: {\"text\": \"a fixed monthly investment [1].\"}\n\nevent: sources\ndata: {\"sources\": [{\"index\": 1, \"title\": \"SIP and mutual fund basics\", \"source_url\": \"https://investor.sebi.gov.in/\", \"section\": \"What a SIP is\", \"as_of\": \"2026-11-25\", \"snippet\": \"...\"}]}\n\nevent: done\ndata: {\"refused\": false, \"used_tools\": [], \"reason\": null}\n\n"
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or non-access (e.g. refresh) bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatError"
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid body: message empty or over 500 characters, history over 6 items, bad role, or content over 1500 characters."
+          },
+          "429": {
+            "description": "Per-user rate limit exceeded (10 requests per minute). Retry-After header is set.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ChatError"
                 }
               }
             }
+          },
+          "503": {
+            "description": "The LLM provider is not configured, or the advisor is temporarily unavailable. Returned before any streaming starts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-sse-events": {
+          "token": {
+            "$ref": "#/components/schemas/TokenEvent"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/SourcesEvent"
+          },
+          "done": {
+            "$ref": "#/components/schemas/DoneEvent"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorEvent"
           }
         }
       }
@@ -76,13 +126,28 @@
   },
   "components": {
     "schemas": {
+      "ChatError": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Human-readable reason, for example 'Advisor LLM is not configured'."
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ChatError"
+      },
       "ChatRequest": {
         "properties": {
           "message": {
             "type": "string",
             "maxLength": 500,
             "minLength": 1,
-            "title": "Message"
+            "title": "Message",
+            "description": "The user's question, 1 to 500 characters."
           },
           "history": {
             "items": {
@@ -90,11 +155,13 @@
             },
             "type": "array",
             "maxItems": 6,
-            "title": "History"
+            "title": "History",
+            "description": "OPTIONAL previous turns, oldest first, for follow-up questions. Defaults to an empty list; at most 6 items; each item's content is at most 1500 characters. Treated as untrusted user text."
           },
           "stream": {
             "type": "boolean",
             "title": "Stream",
+            "description": "true (default): reply as server-sent events. false: reply as one JSON body (ChatResponse).",
             "default": true
           }
         },
@@ -104,18 +171,69 @@
         ],
         "title": "ChatRequest"
       },
-      "HTTPValidationError": {
+      "ChatResponse": {
         "properties": {
-          "detail": {
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "The full answer text. May contain [1], [2] markers that refer to `sources[].index`."
+          },
+          "sources": {
             "items": {
-              "$ref": "#/components/schemas/ValidationError"
+              "$ref": "#/components/schemas/Source"
             },
             "type": "array",
-            "title": "Detail"
+            "title": "Sources",
+            "description": "Knowledge passages the answer may cite. Empty for refusals and for answers based only on the user's own numbers."
+          },
+          "used_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Used Tools",
+            "description": "Names of the verified backend tools whose results were given to the model (for example check_affordability)."
+          },
+          "refused": {
+            "type": "boolean",
+            "title": "Refused",
+            "description": "true when the question was refused or answered with a fixed message.",
+            "default": false
           }
         },
         "type": "object",
-        "title": "HTTPValidationError"
+        "required": [
+          "answer",
+          "sources",
+          "used_tools"
+        ],
+        "title": "ChatResponse"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "'ok' when the process is up."
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "description": "Selected LLM provider: gemini, ollama or claude."
+          },
+          "llm_configured": {
+            "type": "boolean",
+            "title": "Llm Configured",
+            "description": "false when the selected provider needs an API key that is not set; /chat then returns 503."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "provider",
+          "llm_configured"
+        ],
+        "title": "Health"
       },
       "HistoryItem": {
         "properties": {
@@ -125,12 +243,14 @@
               "user",
               "assistant"
             ],
-            "title": "Role"
+            "title": "Role",
+            "description": "Who wrote the turn. Only 'user' and 'assistant' are accepted."
           },
           "content": {
             "type": "string",
             "maxLength": 1500,
-            "title": "Content"
+            "title": "Content",
+            "description": "Text of the turn, at most 1500 characters."
           }
         },
         "type": "object",
@@ -140,45 +260,132 @@
         ],
         "title": "HistoryItem"
       },
-      "ValidationError": {
+      "Source": {
         "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
+          "index": {
+            "title": "Index",
+            "type": "integer"
           },
-          "msg": {
-            "type": "string",
-            "title": "Message"
+          "title": {
+            "title": "Title",
+            "type": "string"
           },
-          "type": {
-            "type": "string",
-            "title": "Error Type"
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
           },
-          "input": {
-            "title": "Input"
+          "section": {
+            "default": "",
+            "title": "Section",
+            "type": "string"
           },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
           }
         },
-        "type": "object",
         "required": [
-          "loc",
-          "msg",
-          "type"
+          "index",
+          "title",
+          "source_url",
+          "as_of",
+          "snippet"
         ],
-        "title": "ValidationError"
+        "title": "Source",
+        "type": "object"
+      },
+      "TokenEvent": {
+        "properties": {
+          "text": {
+            "description": "Next piece of the answer. Append the pieces in order to build the answer.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TokenEvent",
+        "type": "object"
+      },
+      "SourcesEvent": {
+        "properties": {
+          "sources": {
+            "description": "Passages the answer may cite; same shape as ChatResponse.sources.",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "SourcesEvent",
+        "type": "object"
+      },
+      "DoneEvent": {
+        "properties": {
+          "refused": {
+            "description": "true when the question was refused or answered with a fixed message.",
+            "title": "Refused",
+            "type": "boolean"
+          },
+          "used_tools": {
+            "description": "Verified backend tools used for this answer.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Used Tools",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only when refused by the input guard: empty, too_long, injection, other_user or stock_tip.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "refused",
+          "used_tools"
+        ],
+        "title": "DoneEvent",
+        "type": "object"
+      },
+      "ErrorEvent": {
+        "properties": {
+          "message": {
+            "description": "Safe, generic message (no internal details). The stream ends after this event.",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ErrorEvent",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token from the backend login (/auth/login). Refresh tokens are rejected."
       }
     }
   }
