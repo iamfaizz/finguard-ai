@@ -10,6 +10,13 @@ def test_bearer_authentication_is_declared_and_required_on_chat():
     scheme = SPEC["components"]["securitySchemes"]["BearerAuth"]
     assert scheme["type"] == "http" and scheme["scheme"] == "bearer" and scheme["bearerFormat"] == "JWT"
     assert CHAT["security"] == [{"BearerAuth": []}]
+    # BearerAuth is the canonical OpenAPI declaration; do not also publish
+    # the dependency's implementation-level optional Header(...) parameter.
+    assert not any(
+        parameter.get("in") == "header"
+        and parameter.get("name", "").lower() == "authorization"
+        for parameter in CHAT.get("parameters", [])
+    )
     assert "security" not in SPEC["paths"]["/health"]["get"]
 
 
