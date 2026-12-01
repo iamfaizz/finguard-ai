@@ -172,6 +172,21 @@ def custom_openapi() -> dict:
         sub = model.model_json_schema(ref_template="#/components/schemas/{model}")
         schemas.update(sub.pop("$defs", {}))
         schemas[model.__name__] = sub
+
+    # Header(...) in the runtime auth dependency is an implementation detail.
+    # Publish the JWT bearer security scheme as the single source of truth.
+    chat_operation = schema.get("paths", {}).get("/chat", {}).get("post", {})
+    parameters = chat_operation.get("parameters", [])
+    chat_operation["parameters"] = [
+        parameter for parameter in parameters
+        if not (
+            parameter.get("in") == "header"
+            and parameter.get("name", "").lower() == "authorization"
+        )
+    ]
+    if not chat_operation["parameters"]:
+        chat_operation.pop("parameters", None)
+
     app.openapi_schema = schema
     return schema
 
