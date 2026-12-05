@@ -28,7 +28,7 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     f["is_debit"] = (d["txn_type"] == "debit").astype(int)
     f["hour"] = d["timestamp"].dt.hour
     f["is_night"] = (f["hour"] < 6).astype(int)
-    f["day_of_week"] = d["timestamp"].dt.dayofweek
+    f["day_of_week"] = d["timestamp"].dt.day_of_week
     f["amount"] = d["amount"]
 
     mean_u = d.groupby("user_id")["_amt"].transform(lambda s: s.shift().expanding(5).mean())

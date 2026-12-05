@@ -24,6 +24,7 @@ class Transaction(Base):
     txn_type = Column(String(10), nullable=False)
     fingerprint = Column(String(64), nullable=False)
     status = Column(String(30), default='pending_review', index=True)
+    retry_count = Column(Integer, nullable=False, default=0, server_default='0')
     score = Column(Numeric(8,6))
     reason = Column(Text)
     description = Column(Text)

@@ -48,10 +48,25 @@ async def service(url, payload):
     raise RuntimeError('Service unavailable')
 
 def serialize(t):
-    return dict(id=t.id, timestamp=t.timestamp.isoformat(), amount=str(t.amount), merchant=t.merchant, category=t.category, txn_type=t.txn_type, status=t.status, score=str(t.score) if t.score is not None else None, reason=t.reason)
+    return dict(
+        id=t.id,
+        timestamp=t.timestamp.isoformat(),
+        amount=str(t.amount),
+        merchant=t.merchant,
+        category=t.category,
+        txn_type=t.txn_type,
+        status=t.status,
+        score=str(t.score) if t.score is not None else None,
+        reason=t.reason,
+        fraud_label=t.fraud_label,
+        risk_level=t.risk_level,
+        fraud_reasons=t.fraud_reasons,
+        model_version=t.model_version,
+    )
 
 async def retry_pending():
     cursor = None
+    max_attempts = 3
     while True:
         try:
             with SessionLocal() as db:
@@ -72,28 +87,43 @@ async def retry_pending():
                 for t in rows:
                     cursor = (t.timestamp, t.id)
                     try:
-                        cat=await service(os.getenv('FORECAST_URL','http://ml-forecast:8000')+'/categorize', {'merchant':t.merchant,'narration':t.merchant})
-                        t.category=cat['category']
+                        cat = await service(
+                            os.getenv('FORECAST_URL', 'http://ml-forecast:8000') + '/categorize',
+                            {'merchant': t.merchant, 'narration': t.merchant},
+                        )
+                        t.category = cat['category']
                         from .fraud_adapter import score_payload
                         history = db.scalars(select(Transaction).where(
                             Transaction.user_id == t.user_id,
                             or_(Transaction.timestamp < t.timestamp,
                                 and_(Transaction.timestamp == t.timestamp, Transaction.id <= t.id))
                         ).order_by(Transaction.timestamp, Transaction.id)).all()
-                        result = await service(os.getenv('FRAUD_URL','http://ml-fraud:8001')+'/score', score_payload(history))
+                        result = await service(
+                            os.getenv('FRAUD_URL', 'http://ml-fraud:8001') + '/score',
+                            score_payload(history),
+                        )
                         probability = float(result['fraud_probability'])
                         risk = result['risk_level']
                         reasons = result['reasons']
-                        if not 0 <= probability <= 1 or risk not in ('LOW','MEDIUM','HIGH') or not isinstance(reasons,list) or not all(isinstance(r,str) for r in reasons):
+                        if (not 0 <= probability <= 1 or risk not in ('LOW', 'MEDIUM', 'HIGH')
+                                or not isinstance(reasons, list)
+                                or not all(isinstance(r, str) for r in reasons)):
                             raise ValueError('Invalid fraud response')
                         t.score = Decimal(str(probability))
+                        t.fraud_label = risk in ('MEDIUM', 'HIGH')
                         t.risk_level = risk
                         t.fraud_reasons = reasons
                         t.reason = '; '.join(reasons)
                         t.model_version = result['model_version']
-                        t.status = 'flagged' if risk in ('MEDIUM','HIGH') else 'cleared'
-                    except (RuntimeError,KeyError,ValueError,TypeError,ArithmeticError) as exc:
-                        t.reason = "Pending review: Processing failed"
+                        t.status = 'flagged' if risk in ('MEDIUM', 'HIGH') else 'cleared'
+                    except (RuntimeError, KeyError, ValueError, TypeError, ArithmeticError) as exc:
+                        t.retry_count = int(getattr(t, 'retry_count', 0) or 0) + 1
+                        detail = f'{type(exc).__name__}: {str(exc)[:160]}'
+                        if t.retry_count >= max_attempts:
+                            t.status = 'processing_failed'
+                            t.reason = f'Processing failed after {max_attempts} attempts ({detail})'
+                        else:
+                            t.reason = f'Pending review: attempt {t.retry_count}/{max_attempts} failed ({detail})'
                     db.commit()
         except Exception:
             import logging
@@ -225,8 +255,18 @@ def delete_goal(id:int,u=Depends(current_user),db=Depends(get_db)):
 async def forecast(u=Depends(current_user), db=Depends(get_db)):
     from .ml_adapter import forecast_payload
     rows=db.scalars(select(Transaction).where(Transaction.user_id==u.id).order_by(Transaction.timestamp)).all()
+    debit_rows = [row for row in rows if row.txn_type == 'debit']
+    if not debit_rows:
+        return {
+            'forecast_days': 30,
+            'total_predicted_spending': 0,
+            'dates': [],
+            'daily_predicted_spending': [],
+            'low_confidence': True,
+            'confidence_note': 'No debit transactions available. Upload spending history to generate a forecast.',
+        }
     try:
-        return await service(os.getenv('FORECAST_URL','http://ml-forecast:8000')+'/forecast', forecast_payload(rows))
+        return await service(os.getenv('FORECAST_URL','http://ml-forecast:8000')+'/forecast', forecast_payload(debit_rows))
     except RuntimeError:
         raise HTTPException(503,'Forecast service unavailable')
 

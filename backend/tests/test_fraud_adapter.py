@@ -52,14 +52,44 @@ def test_all_17_features_match_original_builder():
 
 
 @pytest.mark.parametrize("field", ["balance", "device", "location"])
-def test_missing_data_rejected(field):
+def test_missing_current_data_is_supported(field):
     rows = history()
-    setattr(rows[-2], field, None)
+    setattr(rows[-1], field, None)
 
-    with pytest.raises(ValueError):
-        score_payload(rows)
+    actual = score_payload(rows)
+
+    assert len(actual) == 17
+    assert set(actual) == set(FEATURES)
+
+    if field == "balance":
+        assert actual["amt_to_prev_balance"] == pytest.approx(170 / 4400)
+    elif field == "device":
+        assert actual["is_new_device"] == 0
+    elif field == "location":
+        assert actual["is_new_city"] == 0
 
 
-def test_insufficient_history_rejected():
-    with pytest.raises(ValueError):
-        score_payload(history()[:1])
+def test_missing_historical_data_is_supported():
+    rows = history()
+    rows[-2].device = None
+    rows[-2].location = None
+    rows[-2].balance = None
+
+    actual = score_payload(rows)
+
+    assert len(actual) == 17
+    assert actual["is_new_device"] == 1
+    assert actual["is_new_city"] == 1
+    assert actual["amt_to_prev_balance"] is None
+
+
+def test_single_transaction_returns_missing_features():
+    actual = score_payload(history()[:1])
+
+    assert len(actual) == 17
+    assert actual["n_prior"] == 0
+    assert actual["amount_z_user"] is None
+    assert actual["amount_ratio_cat"] is None
+    assert actual["amt_to_prev_balance"] is None
+    assert actual["hour_bucket_share"] is None
+    assert actual["secs_since_last"] is None
