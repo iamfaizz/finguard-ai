@@ -1,3 +1,4 @@
+import json
 import pytest
 from fastapi.testclient import TestClient
 
@@ -89,3 +90,33 @@ def test_api_score_matches_direct_model(client, valid_payload):
     actual_score = response.json()["fraud_probability"]
 
     assert actual_score == pytest.approx(expected_score, abs=1e-7)
+
+def test_missing_numeric_features_scored_as_null(client, valid_payload):
+    for field in [
+        "amount_z_user",
+        "amount_ratio_cat",
+        "amt_to_prev_balance",
+        "hour_bucket_share",
+        "secs_since_last",
+    ]:
+        valid_payload[field] = None
+
+    response = client.post("/score", json=valid_payload)
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert 0 <= result["fraud_probability"] <= 1
+    assert result["risk_level"] in ["LOW", "MEDIUM", "HIGH"]
+    assert isinstance(result["reasons"], list)
+
+
+def test_non_finite_numeric_feature_rejected(client, valid_payload):
+    valid_payload["amount_z_user"] = float("nan")
+
+    response = client.post(
+        "/score",
+        content=json.dumps(valid_payload),
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 422
