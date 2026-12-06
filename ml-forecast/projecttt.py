@@ -203,6 +203,12 @@ def _forecast_model(y: pd.Series, horizon: int, method: str) -> np.ndarray:
     if method=="naive": return np.resize(vals[-min(30,len(vals)):],horizon) if len(vals) else np.zeros(horizon)
     if method=="moving_average": return np.repeat(avg,horizon)
     if method=="category_average": return np.repeat(float(np.mean(vals)) if len(vals) else 0.,horizon)
+    if method=="weekday_average":
+        if not len(vals): return np.zeros(horizon)
+        recent=y.iloc[-min(84,len(y)):]
+        by_dow=recent.groupby(recent.index.dayofweek).mean()
+        start=y.index[-1]+pd.Timedelta(days=1)
+        return np.array([float(by_dow.get((start+pd.Timedelta(days=i)).dayofweek,avg)) for i in range(horizon)])
     if method=="ets":
         try:
             from statsmodels.tsa.holtwinters import ExponentialSmoothing
@@ -237,15 +243,18 @@ def forecast_spending(transactions: pd.DataFrame, horizon: int=30) -> dict:
     if transactions.empty: raise ValueError("transactions are empty")
     if transactions.amount.isna().any() or (transactions.amount<0).any(): raise ValueError("amount must be non-negative and non-null")
     y=_daily_series(transactions); history=len(y); low=history<LOW_HISTORY_DAYS
-    method="category_average" if low else "prophet"
+    if low:
+        method="category_average"; model_status="Low history; category average used."
+    else:
+        cv=rolling_origin_cv(transactions,methods=("moving_average","weekday_average"),horizon=30)
+        ok={m:v["mae"] for m,v in cv.items() if v["mae"] is not None}
+        method=min(ok,key=ok.get) if ok else "moving_average"
+        model_status=f"Method chosen by rolling-origin CV (MAE): {ok}" if ok else "Moving average used (not enough history for CV)."
+        # Near-tie rule: prefer the weekday-shaped model if its CV error is within 5% of the best.
+        if ok and "weekday_average" in ok and method!="weekday_average" and ok["weekday_average"]<=ok[method]*1.05:
+            model_status=f"Weekday-aware model used: CV error within 5% of best ({method}); CV (MAE): {ok}"
+            method="weekday_average"
     daily=_forecast_model(y,horizon,method)
-    if not low:
-        try:
-            from prophet import Prophet  # noqa: F401
-            model_status="Prophet attempted; fallback is used if fitting fails."
-        except ImportError:
-            method="moving_average_fallback (Prophet unavailable)"
-            model_status="Prophet is not installed; moving-average fallback used."
     # Guide asks per-category estimates; sparse categories are forecast as a share of total.
     cats=transactions.category.dropna().unique().tolist(); cat_result={}
     hist_total=float(y.sum()) or 1.

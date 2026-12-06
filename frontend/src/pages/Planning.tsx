@@ -1,12 +1,48 @@
 ﻿import React, {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../api';
-import {LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer} from 'recharts';
+import {LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer} from 'recharts';
 
 const money = (v: number | string) =>
     Number(v).toLocaleString('en-IN', {
         style: 'currency', currency: 'INR'
     });
+
+function ForecastChart({dates, values}: {dates: string[]; values: number[]}) {
+    const [view, setView] = useState<'daily' | 'weekly'>('weekly');
+    const weekly: {week: string; amount: number}[] = [];
+    for (let i = 0; i < values.length; i += 7) {
+        const chunk = values.slice(i, i + 7);
+        weekly.push({
+            week: chunk.length === 7 ? `Week ${weekly.length + 1}` : `Last ${chunk.length} days`,
+            amount: Math.round(chunk.reduce((a, b) => a + Number(b), 0) * 100) / 100
+        });
+    }
+    const daily = dates.map((date, i) => ({date, amount: values[i]}));
+    return <>
+        <div>
+            <button onClick={() => setView('weekly')} disabled={view === 'weekly'}>Weekly</button>
+            <button onClick={() => setView('daily')} disabled={view === 'daily'}>Daily</button>
+        </div>
+        <ResponsiveContainer width="100%" height={240}>
+            {view === 'weekly' ? (
+                <BarChart data={weekly}>
+                    <XAxis dataKey="week"/>
+                    <YAxis/>
+                    <Tooltip formatter={(v) => money(Number(v))}/>
+                    <Bar dataKey="amount" fill="#2563eb"/>
+                </BarChart>
+            ) : (
+                <LineChart data={daily}>
+                    <XAxis dataKey="date"/>
+                    <YAxis/>
+                    <Tooltip formatter={(v) => money(Number(v))}/>
+                    <Line dataKey="amount" stroke="#2563eb"/>
+                </LineChart>
+            )}
+        </ResponsiveContainer>
+    </>;
+}
 
 interface Forecast {
     forecast_days: number;
@@ -120,17 +156,8 @@ export default function Planning() {
                     'Low confidence' : 'Forecast available'}</p>
                 <p>{forecast.data.confidence_note}</p>
 
-                <ResponsiveContainer width="100%" height={240}>
-                    <LineChart data={forecast.data.dates.map((date, i) => ({
-                        date,
-                        amount: forecast.data!.daily_predicted_spending[i]
-                    }))}>
-                        <XAxis dataKey="date"/>
-                        <YAxis/>
-                        <Tooltip/>
-                        <Line dataKey="amount" stroke="#2563eb"/>
-                    </LineChart>
-                </ResponsiveContainer>
+                <ForecastChart dates={forecast.data.dates}
+                               values={forecast.data.daily_predicted_spending}/>
             </> : <p>{forecast.data.confidence_note}</p>)}
         </article>
 
