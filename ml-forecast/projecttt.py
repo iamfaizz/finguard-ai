@@ -57,14 +57,14 @@ KEYWORDS = {
     "Food": ["zomato", "swiggy", "dominos", "mcdonald", "restaurant", "cafe", "food", "pizza", "burger", "eat"],
     "Groceries": ["dmart", "bigbasket", "blinkit", "zepto", "kirana", "grocery", "supermarket", "reliance fresh"],
     "Transport": ["uber", "ola", "rapido", "metro", "bus", "fuel", "petrol", "diesel", "cab", "parking"],
-    "Shopping": ["amazon", "flipkart", "myntra", "ajio", "croma", "shopping", "clothing", "electronics"],
-    "Bills and Utilities": ["electricity", "water bill", "jio", "airtel", "recharge", "broadband", "wifi", "utility"],
+    "Shopping": ["amazon", "flipkart", "myntra", "ajio", "croma", "shopping", "clothing", "electronics", "megamall", "fashionlane", "techworld", "fashion", "homestore", "stylestreet"],
+    "Bills and Utilities": ["electricity", "water bill", "jio", "airtel", "recharge", "broadband", "wifi", "utility", "powergrid", "waterworks", "mobileplus", "netconnect", "gas bill", "dth", "postpaid", "prepaid"],
     "Rent": ["rent", "landlord", "pg rent", "lease"],
     "Entertainment": ["netflix", "spotify", "bookmyshow", "cinema", "movie", "steam", "prime video", "game"],
     "Health": ["pharmacy", "apollo pharmacy", "medical", "hospital", "clinic", "medicine", "health"],
     "Education": ["college", "university", "udemy", "coaching", "tuition", "book store", "education", "fees"],
-    "Travel": ["irctc", "makemytrip", "indigo", "hotel", "flight", "travel", "railway"],
-    "Transfers": ["upi transfer", "transfer", "neft", "imps", "sent to", "received from", "friend", "family"],
+    "Travel": ["irctc", "makemytrip", "indigo", "hotel", "flight", "travel", "railway", "airroute", "airways", "airlines", "railconnect"],
+    "Transfers": ["upi transfer", "transfer", "neft", "imps", "sent to", "received from", "friend", "family", "peerpay", "peer pay"],
     "Investments": ["zerodha", "groww", "mutual fund", "sip", "investment", "stocks"]
 }
 

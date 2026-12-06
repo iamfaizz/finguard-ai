@@ -1,4 +1,4 @@
-﻿import React, {useState} from 'react';
+﻿import React, {useRef, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../api';
 import {LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer} from 'recharts';
@@ -68,6 +68,19 @@ interface GoalPlan {
     on_track: boolean;
 }
 
+const fmtDate = (d: string | null) =>
+    d ? new Date(d.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN',
+        {day: 'numeric', month: 'short', year: 'numeric'}) : 'No target date';
+
+function timeLeft(d: string | null) {
+    if (!d) return '';
+    const days = Math.ceil((new Date(d.slice(0, 10) + 'T00:00:00').getTime() - Date.now()) / 86400000);
+    if (days < 0) return 'past due';
+    if (days === 0) return 'due today';
+    if (days < 45) return `${days} days left`;
+    return `${Math.round(days / 30)} months left`;
+}
+
 export default function Planning() {
     const [name, setName] = useState('');
     const [target, setTarget] = useState('');
@@ -76,6 +89,7 @@ export default function Planning() {
     const [editing, setEditing] = useState<number | null>(null);
     const [message, setMessage] = useState('');
     const [busy, setBusy] = useState(false);
+    const formRef = useRef<HTMLElement>(null);
 
     const forecast = useQuery<Forecast>({
         queryKey: ['forecast'],
@@ -138,6 +152,11 @@ export default function Planning() {
         }
     }
 
+    const goalList = goals.data ?? [];
+    const plans = plan.data?.goals ?? [];
+    const totalSaved = goalList.reduce((a, g) => a + Number(g.saved), 0);
+    const totalTarget = goalList.reduce((a, g) => a + Number(g.target), 0);
+
     return <section>
         <article>
             <h2>Spending forecast</h2>
@@ -161,67 +180,87 @@ export default function Planning() {
             </> : <p>{forecast.data.confidence_note}</p>)}
         </article>
 
-        <article>
-            <h2>Savings goals</h2>
+        <h2 className="section-title">Savings goals</h2>
+        <div className="goals-layout">
+            <article ref={formRef} className={editing !== null ? 'goal-form editing' : 'goal-form'}>
+                <h3>{editing === null ? 'New goal' : 'Edit this goal'}</h3>
+                <form onSubmit={save}>
+                    <label>Goal name
+                        <input required maxLength={100} value={name}
+                            onChange={e => setName(e.target.value)}/>
+                    </label>
+                    <label>Target amount
+                        <input type="number" required min="0.01"
+                            step="0.01" value={target}
+                            onChange={e => setTarget(e.target.value)}/>
+                    </label>
+                    <label>Saved amount
+                        <input type="number" required min="0"
+                            step="0.01" value={saved}
+                            onChange={e => setSaved(e.target.value)}/>
+                    </label>
+                    <label>Target date
+                        <input type="date" required value={date}
+                            onChange={e => setDate(e.target.value)}/>
+                    </label>
+                    <div className="form-actions">
+                        <button disabled={busy}>
+                            {editing === null ? 'Create goal' : 'Update goal'}
+                        </button>
+                        {editing !== null &&
+                            <button type="button" className="quiet" onClick={reset}>Cancel</button>}
+                    </div>
+                </form>
+                <p aria-live="polite" className="note">{message}</p>
+            </article>
 
-            <form onSubmit={save}>
-                <label>Goal name
-                    <input required maxLength={100} value={name}
-                        onChange={e => setName(e.target.value)}/>
-                </label>
-                <label>Target amount
-                    <input type="number" required min="0.01"
-                        step="0.01" value={target}
-                        onChange={e => setTarget(e.target.value)}/>
-                </label>
-                <label>Saved amount
-                    <input type="number" required min="0"
-                        step="0.01" value={saved}
-                        onChange={e => setSaved(e.target.value)}/>
-                </label>
-                <label>Target date
-                    <input type="date" required value={date}
-                        onChange={e => setDate(e.target.value)}/>
-                </label>
+            <article className="goal-list">
+                <h3>Your goals</h3>
+                {goalList.length > 0 && <p className="note">
+                    Saved {money(totalSaved)} of {money(totalTarget)} across {goalList.length} {goalList.length === 1 ? 'goal' : 'goals'}.
+                </p>}
+                {goals.isLoading && <p className="empty">Loading goals...</p>}
+                {goals.isError && <p role="alert">Unable to load goals.</p>}
+                {goals.data && goalList.length === 0 &&
+                    <p className="empty">No goals yet. Add one with the form to see your monthly target and progress.</p>}
+                {plan.isError && goalList.length > 0 &&
+                    <p className="note">Planning details are unavailable right now.</p>}
 
-                <button disabled={busy}>
-                    {editing === null ? 'Create goal' : 'Update goal'}
-                </button>
-
-                {editing !== null &&
-                    <button type="button" onClick={reset}>Cancel</button>}
-            </form>
-
-            <p aria-live="polite">{message}</p>
-
-            {goals.isLoading && <p>Loading goals...</p>}
-            {goals.isError && <p>Unable to load goals.</p>}
-
-            {goals.data?.map(g => <div key={g.id}>
-                <h3>{g.name}</h3>
-                <p>{money(g.saved)} / {money(g.target)}</p>
-                <p>Target date: {g.target_date || 'Not set'}</p>
-
-                <button onClick={() => {
-                    setEditing(g.id);
-                    setName(g.name);
-                    setTarget(g.target);
-                    setSaved(g.saved);
-                    setDate(g.target_date || '');
-                }}>Edit goal</button>
-
-                <button onClick={() => remove(g.id)}>Delete goal</button>
-            </div>)}
-
-            <h3>Goal planning</h3>
-            {plan.isError && <p>Goal planning unavailable.</p>}
-
-            {plan.data?.goals.map((g, i) => <div key={i}>
-                <strong>{g.name}</strong>
-                <p>Monthly requirement: {money(g.required_monthly_inr)}</p>
-                <p>Progress: {g.progress_pct}%</p>
-                <p>{g.on_track ? 'On track' : 'Needs attention'}</p>
-            </div>)}
-        </article>
+                {goalList.map((g, i) => {
+                    const t = Number(g.target), sv = Number(g.saved);
+                    const pct = Math.min(100, Math.round(t > 0 ? sv / t * 100 : 0));
+                    const reached = sv >= t;
+                    const pl = plans.find(x => x.name === g.name) ?? (plans.length === goalList.length ? plans[i] : undefined);
+                    return <div key={g.id} className={editing === g.id ? 'goal-card editing' : 'goal-card'}>
+                        <div className="goal-head">
+                            <h4>{g.name}</h4>
+                            {reached
+                                ? <span className="badge safe">Goal reached</span>
+                                : pl && <span className={pl.on_track ? 'badge safe' : 'badge warn'}>
+                                    {pl.on_track ? 'On track' : 'Needs attention'}</span>}
+                        </div>
+                        <div className="bar" role="progressbar" aria-label="Goal progress"
+                            aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                            <span className={reached ? 'done' : ''} style={{width: `${pct}%`}}/>
+                        </div>
+                        <p className="goal-amounts"><strong>{money(g.saved)}</strong> of {money(g.target)} ({pct}%)</p>
+                        <p className="note">{g.target_date ? `By ${fmtDate(g.target_date)}, ${timeLeft(g.target_date)}` : 'No target date'}</p>
+                        {pl && !reached && <p>Monthly requirement: {money(pl.required_monthly_inr)}</p>}
+                        <div className="goal-actions">
+                            <button className="quiet" onClick={() => {
+                                setEditing(g.id);
+                                setName(g.name);
+                                setTarget(g.target);
+                                setSaved(g.saved);
+                                setDate((g.target_date || '').slice(0, 10));
+                                setMessage('');
+                                formRef.current?.scrollIntoView({block: 'nearest'});
+                            }}>Edit goal</button>
+                            <button className="quiet" onClick={() => remove(g.id)}>Delete goal</button>
+                        </div>
+                    </div>;
+                })}
+            </article>
+        </div>
     </section>;
 }
