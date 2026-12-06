@@ -1,4 +1,5 @@
 import json
+import math
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -6,7 +7,9 @@ import numpy as np
 import pandas as pd
 import shap
 import xgboost as xgb
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.explain import top_reasons
@@ -29,17 +32,17 @@ class FraudInput(BaseModel):
     is_night: int = Field(ge=0, le=1)
     day_of_week: int = Field(ge=0, le=6)
     amount: float = Field(gt=0, allow_inf_nan=False)
-    amount_z_user: float = Field(allow_inf_nan=False)
-    amount_ratio_cat: float = Field(allow_inf_nan=False)
-    amt_to_prev_balance: float = Field(allow_inf_nan=False)
+    amount_z_user: float | None = Field(..., allow_inf_nan=False)
+    amount_ratio_cat: float | None = Field(..., allow_inf_nan=False)
+    amt_to_prev_balance: float | None = Field(..., allow_inf_nan=False)
     is_new_merchant: int = Field(ge=0, le=1)
     is_new_device: int = Field(ge=0, le=1)
     is_new_city: int = Field(ge=0, le=1)
-    hour_bucket_share: float = Field(allow_inf_nan=False)
+    hour_bucket_share: float | None = Field(..., allow_inf_nan=False)
     txn_10m: int = Field(ge=0)
     txn_1h: int = Field(ge=0)
     txn_24h: int = Field(ge=0)
-    secs_since_last: float = Field(ge=0, allow_inf_nan=False)
+    secs_since_last: float | None = Field(..., ge=0, allow_inf_nan=False)
 
 
 class FraudResponse(BaseModel):
@@ -79,6 +82,27 @@ app = FastAPI(
 )
 
 
+def sanitize_validation_value(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return repr(value)
+    if isinstance(value, dict):
+        return {key: sanitize_validation_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [sanitize_validation_value(item) for item in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": sanitize_validation_value(exc.errors())},
+    )
+
+
 @app.get("/health")
 def health():
     return {
@@ -93,10 +117,12 @@ def score_transaction(payload: FraudInput):
     features = app.state.features
 
     row = payload.model_dump()
-    X = pd.DataFrame(
-        [[row[name] for name in features]],
-        columns=features,
-    )
+    # Convert JSON nulls to NaN for XGBoost's native missing-value handling.
+    model_row = {
+        name: np.nan if row[name] is None else row[name]
+        for name in features
+    }
+    X = pd.DataFrame([model_row], columns=features)
 
     try:
         score = float(app.state.model.predict_proba(X)[0, 1])
@@ -111,7 +137,7 @@ def score_transaction(payload: FraudInput):
 
         reasons = top_reasons(
             shap_row,
-            pd.Series(row),
+            pd.Series(model_row),
             features,
             k=3,
         )

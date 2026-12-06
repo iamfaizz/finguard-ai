@@ -10,7 +10,7 @@ services:
       dockerfile: advisor/Dockerfile
     env_file: [.env]                 # JWT_SECRET_KEY, LLM_PROVIDER, GEMINI_API_KEY (or Ollama settings)
     environment:
-      BACKEND_URL: http://backend:8000
+      BACKEND_URL: "http://backend:8000"
       CHROMA_PATH: /data/chroma
     volumes:
       - chroma_data:/data/chroma

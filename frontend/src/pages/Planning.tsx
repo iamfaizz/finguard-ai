@@ -113,7 +113,7 @@ export default function Planning() {
             {forecast.isError &&
                 <p>Forecast unavailable. Upload transaction history and retry.</p>}
 
-            {forecast.data && <>
+            {forecast.data && (forecast.data.dates.length > 0 ? <>
                 <h3>{forecast.data.forecast_days}-day estimated spending</h3>
                 <strong>{money(forecast.data.total_predicted_spending)}</strong>
                 <p>{forecast.data.low_confidence ?
@@ -131,7 +131,7 @@ export default function Planning() {
                         <Line dataKey="amount" stroke="#2563eb"/>
                     </LineChart>
                 </ResponsiveContainer>
-            </>}
+            </> : <p>{forecast.data.confidence_note}</p>)}
         </article>
 
         <article>

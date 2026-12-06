@@ -23,9 +23,9 @@ services:
       DATABASE_URL: "postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT secret}
       JWT_SECRET: ${JWT_SECRET_KEY:?Set JWT secret}
-      FRONTEND_ORIGIN: http://localhost:5173
-      FORECAST_URL: ${FORECAST_URL:-http://ml-forecast:8000}
-      FRAUD_URL: ${FRAUD_URL:-http://ml-fraud:8001}
+      FRONTEND_ORIGIN: "http://localhost:5173"
+      FORECAST_URL: "${FORECAST_URL:-http://ml-forecast:8000}"
+      FRAUD_URL: "${FRAUD_URL:-http://ml-fraud:8001}"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -47,7 +47,7 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:5173').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "require('http').get({host:'127.0.0.1',port:5173,path:'/'}, r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -85,14 +85,14 @@ services:
       dockerfile: advisor/Dockerfile
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT secret}
-      BACKEND_URL: http://backend:8000
+      BACKEND_URL: "http://backend:8000"
       CHROMA_PATH: /data/chroma
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
-      CORS_ORIGINS: http://localhost:5173
+      CORS_ORIGINS: "http://localhost:5173"
     ports:
       - "127.0.0.1:8003:8003"
     volumes:
