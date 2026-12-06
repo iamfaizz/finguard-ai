@@ -78,13 +78,19 @@ function Attention({alerts, total, onFeedback}: {alerts: Alert[]; total: number;
 }
 
 function Summary({d}: {d: Dashboard}) {
-  const items: [string, string][] = [
-    ['Spending', money(d.spend)],
-    ['Income', money(d.income)],
-    ['Savings rate', `${Number(d.savings_rate).toFixed(1)}%`],
-    ['Flagged', String(d.alert_count)],
+  const inc = Number(d.income), sp = Number(d.spend), rate = Number(d.savings_rate);
+  const savings: [string, string, string?] = inc <= 0
+    ? ['Savings rate', 'No income yet', 'Import income transactions to see this']
+    : rate < 0
+      ? ['Savings rate', 'Overspent', `by ${money(sp - inc)}`]
+      : ['Savings rate', `${rate.toFixed(1)}%`, 'of income kept'];
+  const items: [string, string, string?][] = [
+    ['Spending', money(d.spend), 'All imported transactions'],
+    ['Income', money(d.income), 'All imported transactions'],
+    savings,
+    ['Flagged', String(d.alert_count), 'Transactions to review'],
   ];
-  return <dl className="summary">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+  return <dl className="summary">{items.map(([k, v, n]) => <div key={k}><dt>{k}</dt><dd>{v}</dd>{n && <small>{n}</small>}</div>)}</dl>;
 }
 
 function Charts({d}: {d: Dashboard}) {

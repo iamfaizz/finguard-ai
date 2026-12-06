@@ -85,3 +85,5 @@ article,.auth,.import-panel{background:var(--surface);border:1px solid var(--lin
 
 .backbar{max-width:1100px;margin:0 auto;padding:16px 20px 0}
 .backbar button{margin:0}
+
+.summary small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
