@@ -1,8 +1,9 @@
 import Planning from './pages/Planning';
 import AdvisorChat from './pages/AdvisorChat';
+import Transactions from './pages/Transactions';
 import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {BrowserRouter, Routes, Route, Navigate, Link, useNavigate} from 'react-router-dom';
+import {BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useLocation} from 'react-router-dom';
 import {QueryClient, QueryClientProvider, useQuery, useQueryClient} from '@tanstack/react-query';
 import {BarChart, Bar, Tooltip, ResponsiveContainer, LineChart, Line, XAxis, YAxis} from 'recharts';
 import {api, saveTokens, logout} from './api';
@@ -42,17 +43,26 @@ function Shell({children}: React.PropsWithChildren) {
   return <>
     <header>
       <strong>FinGuard AI</strong>
-      <nav><Link to="/">Dashboard</Link><Link to="/advisor-chat">AI Advisor</Link><button onClick={logout}>Logout</button></nav>
+      <nav><Link to="/">Dashboard</Link><Link to="/transactions">Transactions</Link><Link to="/advisor-chat">AI Advisor</Link><button onClick={logout}>Logout</button></nav>
     </header>
     {children}
   </>;
 }
 
-function Attention({alerts, onFeedback}: {alerts: Alert[]; onFeedback: (id: number, v: Verdict) => void}) {
+function BackBar() {
+  const nav = useNavigate();
+  const loc = useLocation();
+  return <div className="backbar">
+    <button className="quiet" onClick={() => loc.key === 'default' ? nav('/') : nav(-1)}>Back</button>
+  </div>;
+}
+
+function Attention({alerts, total, onFeedback}: {alerts: Alert[]; total: number; onFeedback: (id: number, v: Verdict) => void}) {
   if (!alerts.length) return <section className="clear"><strong>All clear.</strong> No flagged transactions.</section>;
   return <details className="attention">
-    <summary><span>Needs your review</span><span className="count">{alerts.length}</span></summary>
+    <summary><span>Needs your review</span><span className="count">{total}</span></summary>
     <div className="alert-list">
+      {total > alerts.length && <p className="note">Showing the latest {alerts.length} of {total}. <Link to="/transactions?view=flagged">View all flagged transactions</Link></p>}
       {alerts.map(a => <div className="alert-row" key={a.id}>
         <div>
           <strong>{a.merchant}</strong><span className="amt">{money(a.amount)}</span>
@@ -132,7 +142,7 @@ function Home() {
     {isLoading ? <p className="skeleton">Loading dashboard…</p>
       : isError ? <p role="alert">Dashboard unavailable. <button onClick={() => refetch()}>Retry</button></p>
       : data && <>
-        <Attention alerts={data.alerts} onFeedback={feedback}/>
+        <Attention alerts={data.alerts} total={data.alert_count} onFeedback={feedback}/>
         <p className="note" aria-live="polite">{note}</p>
         <Summary d={data}/>
         <Charts d={data}/>
@@ -165,7 +175,8 @@ createRoot(document.getElementById('root')!).render(
     <Route path="/login" element={<Auth/>}/>
     <Route path="/register" element={<Auth register/>}/>
     <Route path="/" element={<Guard/>}/>
-    <Route path="/advisor-chat" element={<AdvisorGuard><Shell><AdvisorChat/></Shell></AdvisorGuard>}/>
+    <Route path="/transactions" element={<AdvisorGuard><Shell><BackBar/><Transactions/></Shell></AdvisorGuard>}/>
+    <Route path="/advisor-chat" element={<AdvisorGuard><Shell><BackBar/><AdvisorChat/></Shell></AdvisorGuard>}/>
     <Route path="*" element={<Navigate to="/"/>}/>
   </Routes></BrowserRouter></QueryClientProvider></Boundary>
 );

@@ -71,3 +71,17 @@ article,.auth,.import-panel{background:var(--surface);border:1px solid var(--lin
 .bar span.done{background:var(--safe)}
 .goal-actions{display:flex;gap:6px;margin-top:10px}
 @media(max-width:820px){.goals-layout{grid-template-columns:1fr}}
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:16px}
+.toolbar label{margin:0;flex:1;min-width:200px}
+.toolbar .views{display:flex;gap:4px}
+.toolbar .views button{margin:0}
+.table-wrap{overflow-x:auto}
+.tx{width:100%;border-collapse:collapse;min-width:620px}
+.tx th{text-align:left;font-weight:600;color:var(--muted);font-size:.85rem;padding:8px 12px;border-bottom:1px solid var(--line)}
+.tx td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tx .num{text-align:right;font-weight:600;white-space:nowrap}
+.tx .in{color:var(--safe)}
+.badge.alert{background:var(--alert-bg);color:var(--alert)}
+
+.backbar{max-width:1100px;margin:0 auto;padding:16px 20px 0}
+.backbar button{margin:0}
