@@ -110,7 +110,7 @@ export default function AdvisorChat() {
                       <a href={safeUrl(href ?? "")} target="_blank" rel="noopener noreferrer" className="underline">{children}</a>
                     ),
                   }}>
-                  {m.content}
+                  {m.content.replace(/\s?\[(\d+)\]/g, (full, d) => m.sources.some((x) => String(x.index) === d) ? full : "")}
                 </ReactMarkdown>
               )}
 
