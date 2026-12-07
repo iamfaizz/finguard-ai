@@ -20,7 +20,7 @@ requires agreement with Member A.
 The demo should explain this behaviour using incomplete CSV data.
 
 ## Verification
-- Backend tests: 17 passed.
+- Backend tests: 22 passed (re-run 7 December 2026).
 - Browser E2E tests: 3 passed.
 - Member D CI runs: 14 passed.
 - Docker and PostgreSQL: verified.
@@ -47,3 +47,18 @@ amounts and consistent balances.
 
 Initial transactions may remain in pending_review
 until sufficient feature history exists.
+
+## Update, 7 December 2026
+Test suites re-run locally, each with its own virtual environment:
+- Backend: 22 passed
+- ML Fraud: 18 passed
+- ML Forecast: 6 passed
+- Advisor: 65 passed
+- Browser E2E (Playwright): 3 passed
+- Frontend type-check (`tsc --noEmit`) and build: clean
+- All six Docker services reported healthy.
+
+Advisor chat was verified end to end with a local Ollama provider (`llama3.2:3b`): the page loads, an authenticated request streams through the dev proxy, and the answer is built from the user's account numbers. The earlier failure was that Ollama was not installed or running on the host. See Troubleshooting in the README.
+
+Changes since the last status: dashboard and goals redesign, Transactions page, forecast method selected by cross-validation with a weekly view, categorizer keywords for imported merchants. Known limitations are listed in the README. No production model accuracy claim is made.
+
